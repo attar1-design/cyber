@@ -14,8 +14,7 @@ def print_proc(print_q):
 
     # print(f"ball {num_ball} removed, jumped {num_jumps} times")
 
-def check_clolision(q, qValid, print_q):
-    print("in clolision")
+def check_collision(q, qValid, print_q):
     positions = {}  # [num_ball] = [pos]
     while True:
         color, pos, num_ball = q.get()
@@ -23,7 +22,7 @@ def check_clolision(q, qValid, print_q):
         if color == 0 and num_ball in positions.keys():
             qValid.put((color, positions[num_ball]))
             del positions[num_ball]
-            print_q.put(f"there are {int(len(positions) + 1)} balls")
+
             continue
 
         if positions:
@@ -31,7 +30,8 @@ def check_clolision(q, qValid, print_q):
             while isColided:
                 isColided = False
                 for p in positions.values():
-                    distance = math.dist(pos, p)
+                    # distance = math.dist(pos, p)
+                    distance = math.hypot(pos[0] - p[0], pos[1] - p[1])
                     if distance < 60:
                         x = random.randint(30, 770)
                         y = random.randint(30, 570)
@@ -43,10 +43,10 @@ def check_clolision(q, qValid, print_q):
             print_q.put(f"there are {int(len(positions) + 1)} balls")
         positions[num_ball] = pos
 
-    print_q.put(f"clolision done! ")
+    print_q.put(f"collision done! ")
 
 
-def create_ball(num_ball, q, print_q):
+def create_ball(num_ball, q, print_q, ):
     print_q.put(f"ball {num_ball} has been created")
     # num_jumps = random.randint(1, 10)
     # for i in range(num_jumps):
@@ -68,7 +68,7 @@ def create_ball(num_ball, q, print_q):
 
 
     print_q.put(f"ball {num_ball} has been deleted")
-# RADIUS = 30
+    print_q.put(f"there are {int(len(positions) + 1)} balls")
 
 if __name__ == '__main__':
     import pygame
@@ -76,42 +76,62 @@ if __name__ == '__main__':
     print_q = multiprocessing.Queue()
     q = multiprocessing.Queue()
     qValid = multiprocessing.Queue()
-    printing_time_buddy = multiprocessing.Process(target=print_proc, args=(print_q,))
-    printing_time_buddy.start()
-    num_balls = int(input("enter number of balls to draw "))
+    printing_time = multiprocessing.Process(target=print_proc, args=(print_q,))
+    printing_time.start()
+
+    while True:
+        try:
+            num_balls = int(input("enter number of balls to draw (max is 10) "))
+        except ValueError:
+            print("please enter a number")
+            continue
+
+        if 1 <= num_balls <= 10:
+            break
+        print("number must be between 1 and 10")
+
+        print("invalid input")
+
+
+
 
     # events_dictionary = {}
     # for i in range(1, num_balls + 1):
     #     events_dictionary[i] = multiprocessing.Event()
 
 
-    para_adoma = multiprocessing.Process(target=check_clolision, args=(q,qValid,print_q,))
-    para_adoma.start()
+    collision_proc = multiprocessing.Process(target=check_collision, args=(q, qValid, print_q,))
+    collision_proc.start()
 
     pygame.init()
     screen = pygame.display.set_mode((800, 600))
     screen.fill(0)
     pygame.display.set_caption("Circle")
 
-
+    ball_processes = []
     for i in range(1, num_balls+1):
         process = multiprocessing.Process(target=create_ball, args=(i,q,print_q,))
         process.start()
+        ball_processes.append(process)
 
-
-
-    while True:
+    running = True
+    while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                break
+                running = False
 
         if not qValid.empty():
             color, pos = qValid.get()
             pygame.draw.circle(screen, color, pos, 30)
             pygame.display.flip()
 
+        if not any(p.is_alive() for p in ball_processes) and qValid.empty():
+            running = False
 
 
-
+    for p in ball_processes:
+        p.terminate()
+    collision_proc.terminate()
+    printing_time.terminate()
 
     pygame.quit()
