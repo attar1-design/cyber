@@ -39,7 +39,7 @@ pygame.display.set_caption("Circle")
 screen.fill(0)
 
 for i in range(1, num_balls+1):
-    thread = threading.Thread(target=create_ball, args=(i,), daemon=True)
+    thread = threading.Thread(target=create_ball, args=(i,), name=f"BallThread-{i}", daemon=True)
     thread.start()
     time.sleep(1)
 
@@ -50,6 +50,12 @@ while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
+
+    active_ball_threads = sum(1 for t in threading.enumerate() if t.name.startswith("BallThread-"))
+
+    if active_ball_threads == 0:
+
+        running = False
 
 
     pygame.display.flip()

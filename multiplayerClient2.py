@@ -45,6 +45,7 @@ except Exception as e:
     close_socket()
 
 while True:
+
     try:
         current_num = my_soc.recv(1024).decode()
         chunk = my_soc.recv(1024).decode()
