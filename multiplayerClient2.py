@@ -13,13 +13,15 @@ def close_socket():
 
 def compute_chunk(current_num, chunk, com_q):
     print("CPU count (multiprocessing):", multiprocessing.cpu_count())
-    for i in range(current_num, chunk):
-        hash_num = hashlib.sha256(i)
+    return_val = None
+    for i in range(current_num, current_num+chunk):
+        hash_num = hashlib.sha256(str(i).encode())
         print(hash_num)
-        if hash_num == target_str:
-            com_q.put("Target number found: ", i)
+        if hash_num.hexdigest().upper() == target_str:
+            return_val = ("Target number found: ", i)
             break
 
+    com_q.put(return_val)
 
 my_soc = socket.socket()
 cores = multiprocessing.cpu_count()
@@ -44,18 +46,36 @@ except Exception as e:
     print(str(e))
     close_socket()
 
+
+
+try:
+    current_num = int(my_soc.recv(1024).decode())
+    chunk = int(my_soc.recv(1024).decode())
+except Exception as e:
+    print(str(e))
+    close_socket()
+
+
+print(current_num, chunk)
+
+for i in range(0, cores):
+    compute_proc = multiprocessing.Process(target=compute_chunk, args=(current_num, int(chunk/cores), com_q))
+    compute_proc.start()
+    current_num += chunk
+
+
 while True:
 
-    try:
-        current_num = my_soc.recv(1024).decode()
-        chunk = my_soc.recv(1024).decode()
-    except Exception as e:
-        print(str(e))
-        close_socket()
+    val = com_q.get()
+    print(val)
+    if val != None:
+        print("Target number found: ", val)
+        try:
+            my_soc.send("Found".encode())
+            my_soc.send(str(val).encode())
+
+        except Exception as e:
+            print(str(e))
+            close_socket()
+
         break
-
-    print(current_num, current_num)
-
-    for i in range(0, cores):
-        compute_proc = multiprocessing.Process(target=compute_chunk, args=(current_num, (int(chunk)/cores), com_q))
-        compute_proc.start()
