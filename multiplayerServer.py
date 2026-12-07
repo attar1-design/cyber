@@ -58,6 +58,7 @@ while True:
                         close_client(current_socket)
 
 
+
         if current_num > 9999999999:
             print("Target not found")
             break
