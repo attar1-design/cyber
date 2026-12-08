@@ -23,9 +23,25 @@ def compute_chunk(current_num, end_num, com_q, target_str):
     com_q.put(return_val)
 
 
+def send_msg(msg):
+    """
+    send an encrypted msg to the server
+    :param msg: msg to send
+    :return: none
+    """
+    msg_len = str(len(msg)).zfill(4)
 
+    try:
+        my_soc.send(msg_len.encode())
+        my_soc.send(str(msg).encode())
+    except Exception as e:
+        print(str(e))
+        close_socket()
+
+
+my_soc = socket.socket()
 if __name__ == '__main__':
-    my_soc = socket.socket()
+
     cores = multiprocessing.cpu_count()
     target_str = "EC9C0F7EDCC18A98B1F31853B1813301"
     com_q = multiprocessing.Queue()
@@ -37,25 +53,15 @@ if __name__ == '__main__':
         print(str(e))
         close_socket()
 
-
-
-
+    send_msg(cores)
 
     try:
-        my_soc.send(str(cores).encode())
-
+        len = int(my_soc.recv(4).decode())
+        data = my_soc.recv(len).decode()
     except Exception as e:
         print(str(e))
         close_socket()
-
-
-
-    try:
-        current_num = int(my_soc.recv(1024).decode())
-        chunk = int(my_soc.recv(1024).decode())
-    except Exception as e:
-        print(str(e))
-        close_socket()
+    current_num, chunk = data.split("$")
 
 
     print(current_num, chunk)
@@ -77,36 +83,35 @@ if __name__ == '__main__':
         #print(val)
         if val != None:
             print("Target number found: ", val)
-            try:
-                my_soc.send("Found".encode())
-                my_soc.send(str(val).encode())
+            send_msg("Found")
+            send_msg(val)
 
-            except Exception as e:
-                print(str(e))
-                close_socket()
-            break
 
         elif val is None and count < cores:
             count += 1
             print(count)
 
-        else:
-            print(count)
 
+        #elif val is None and count > cores:
+        else:
+            print(count, "finished computing chunk")
             for p in processes:
-                p.terminate()
                 p.join()
 
+            send_msg("Not_Found")
+            send_msg(cores)
 
             try:
-                current_num = int(my_soc.recv(1024).decode())
-                chunk = int(my_soc.recv(1024).decode())
+                len = int(my_soc.recv(4).decode())
+                data = my_soc.recv(len).decode()
             except Exception as e:
                 print(str(e))
                 close_socket()
+            current_num, chunk = data.split("$")
+            current_num = int(current_num)
 
 
-            chunk_per_core = int(chunk / cores)
+            chunk_per_core = int(int(chunk) / cores)
             end_num = current_num + chunk_per_core
 
             processes = []
