@@ -49,7 +49,6 @@ my_soc = socket.socket()
 if __name__ == '__main__':
 
     cores = multiprocessing.cpu_count()
-    target_str = "EC9C0F7EDCC18A98B1F31853B1813301"
     result_q = multiprocessing.Queue()
     pending_q = multiprocessing.Queue()
     processes = []
@@ -60,6 +59,14 @@ if __name__ == '__main__':
         print(str(e))
         close_socket()
 
+    try:
+        len_data = int(my_soc.recv(4).decode())
+        target_str = my_soc.recv(len_data).decode()
+    except Exception as e:
+        print(str(e))
+        close_socket()
+
+    send_msg("Request")
     send_msg(cores)
 
     try:
@@ -68,16 +75,20 @@ if __name__ == '__main__':
     except Exception as e:
         print(str(e))
         close_socket()
+
     current_num, chunk = data.split("$")
     current_num = int(current_num)
     chunk = int(chunk)
 
-    print(current_num, chunk)
+
     total_slices = cores * 4
     slice_size = int(chunk / total_slices)
 
+    print(f"Starting to compute: {current_num} - {current_num + chunk}")
     for i in range(total_slices):
-        end_num = current_num + slice_size if i < total_slices - 1 else current_num + slice_size + (chunk % total_slices)
+        end_num = current_num + slice_size
+        if i == total_slices - 1:
+            end_num += int(chunk) % total_slices
         pending_q.put((current_num, end_num))
         current_num = end_num
 
@@ -95,14 +106,14 @@ if __name__ == '__main__':
 
         if val != None:
             print("Target number found: ", val)
+            send_msg("Found")
+            send_msg(val)
 
             for i in range(cores):
                 pending_q.put(None)
             for p in processes:
                 p.join()
 
-            send_msg("Found")
-            send_msg(val)
             break
 
         elif val is None and count < total_slices:
@@ -112,7 +123,7 @@ if __name__ == '__main__':
         else:
             print("finished computing chunk, requesting a new one from server")
 
-            send_msg("Not_Found")
+            send_msg("Request")
             send_msg(cores)
 
             try:
@@ -127,10 +138,13 @@ if __name__ == '__main__':
             chunk = int(chunk)
 
             total_slices = cores * 4
-            slice_size = int(int(chunk) / total_slices)
+            slice_size = int(chunk / total_slices)
 
+            print(f"Starting to compute: {current_num} - {current_num + chunk}")
             for i in range(total_slices):
-                end_num = current_num + slice_size if i < total_slices - 1 else current_num + slice_size + (int(chunk) % total_slices)
+                end_num = current_num + slice_size
+                if i == total_slices - 1:
+                    end_num += int(chunk) % total_slices
                 pending_q.put((current_num, end_num))
                 current_num = end_num
 

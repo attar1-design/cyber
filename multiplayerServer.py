@@ -1,5 +1,7 @@
 import hashlib
 import socket
+import time
+
 import select
 
 
@@ -43,6 +45,8 @@ target_str = "EC9C0F7EDCC18A98B1F31853B1813301"
 current_num = 1000000000
 uncomputed_chunks = []
 count_chunks = 0
+num_computers = 0
+start_time = time.perf_counter()
 
 is_finished = False
 while not is_finished:
@@ -54,6 +58,8 @@ while not is_finished:
             client, addr = server_soc.accept()
             print(f"{addr[0]} - connected")
             open_clients[client] = addr[0]
+            send_msg(target_str, client)
+            num_computers += 1
 
         else:
             try:
@@ -78,14 +84,21 @@ while not is_finished:
                 hashed_result = hashlib.md5(str(data).encode()).hexdigest().upper()
 
                 if hashed_result == target_str:
-                    print("the number found is: ", data)
+                    print("Number found! The number is: ",data)
+                    print("found by: ", open_clients[current_socket])
+                    print("number of computers worked: ", num_computers)
+                    total_time = time.perf_counter() - start_time
+                    minutes, seconds = divmod(total_time, 60)
+                    print(f"Total time took: {int(minutes)} minutes and {seconds:.2f} seconds")
+
                     is_finished = True
                     break
+
                 else:
                     uncomputed_chunks.append(active_chunks[current_socket])
                     close_client(current_socket)
 
-            elif data == "Not_Found":
+            elif data == "Request":
                 count_chunks += 1
                 print(f"sending new chunk to: {open_clients[current_socket]}, chunk number: {count_chunks}\ncurrent number: {current_num}")
 
@@ -111,20 +124,20 @@ while not is_finished:
                     send_msg(msg, current_socket)
 
 
-            else:
-                print(data, "cores")
-                print("sending first chunk")
-                count_chunks += 1
-
-
-                chunk = 15000000 * int(data)
-                active_chunks[current_socket] = (current_num, chunk)
-
-                if current_socket in wlist:
-                    msg = f"{current_num}${chunk}"
-                    send_msg(msg, current_socket)
-
-                current_num += chunk
+            # else:
+            #     print(data, "cores")
+            #     print("sending first chunk")
+            #     count_chunks += 1
+            #
+            #
+            #     chunk = 15000000 * int(data)
+            #     active_chunks[current_socket] = (current_num, chunk)
+            #
+            #     if current_socket in wlist:
+            #         msg = f"{current_num}${chunk}"
+            #         send_msg(msg, current_socket)
+            #
+            #     current_num += chunk
 
     if current_num > 9999999999:
         print("Target not found")
