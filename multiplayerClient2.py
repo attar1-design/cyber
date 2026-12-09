@@ -11,16 +11,21 @@ def close_socket():
     my_soc.close()
     exit("the server is down, try again later")
 
-def compute_chunk(current_num, end_num, com_q, target_str):
-    #print("CPU count (multiprocessing):", multiprocessing.cpu_count())
-    return_val = None
-    for i in range(current_num, end_num):
-        hash_num = hashlib.sha256(str(i).encode())
-        if hash_num.hexdigest().upper() == target_str:
-            return_val = i
+def compute_chunk(pending_q, result_q, target_str):
+    while True:
+        chunk = pending_q.get()
+        if chunk is None:
             break
 
-    com_q.put(return_val)
+        start_num, end_num = chunk
+        return_val = None
+        for i in range(start_num, end_num):
+            hash_num = hashlib.md5(str(i).encode())
+            if hash_num.hexdigest().upper() == target_str:
+                return_val = i
+                break
+
+        result_q.put(return_val)
 
 
 def send_msg(msg):
@@ -29,7 +34,8 @@ def send_msg(msg):
     :param msg: msg to send
     :return: none
     """
-    msg_len = str(len(msg)).zfill(4)
+
+    msg_len = str(len(str(msg))).zfill(4)
 
     try:
         my_soc.send(msg_len.encode())
@@ -44,7 +50,8 @@ if __name__ == '__main__':
 
     cores = multiprocessing.cpu_count()
     target_str = "EC9C0F7EDCC18A98B1F31853B1813301"
-    com_q = multiprocessing.Queue()
+    result_q = multiprocessing.Queue()
+    pending_q = multiprocessing.Queue()
     processes = []
 
     try:
@@ -56,71 +63,75 @@ if __name__ == '__main__':
     send_msg(cores)
 
     try:
-        len = int(my_soc.recv(4).decode())
-        data = my_soc.recv(len).decode()
+        len_data = int(my_soc.recv(4).decode())
+        data = my_soc.recv(len_data).decode()
     except Exception as e:
         print(str(e))
         close_socket()
     current_num, chunk = data.split("$")
-
+    current_num = int(current_num)
+    chunk = int(chunk)
 
     print(current_num, chunk)
-    chunk_per_core = int(chunk / cores)
-    end_num = current_num + chunk_per_core
+    total_slices = cores * 4
+    slice_size = int(chunk / total_slices)
+
+    for i in range(total_slices):
+        end_num = current_num + slice_size if i < total_slices - 1 else current_num + slice_size + (chunk % total_slices)
+        pending_q.put((current_num, end_num))
+        current_num = end_num
 
     for i in range(0, cores):
-        compute_proc = multiprocessing.Process(target=compute_chunk, args=(current_num, end_num, com_q, target_str))
+        compute_proc = multiprocessing.Process(target=compute_chunk, args=(pending_q, result_q, target_str))
         processes.append(compute_proc)
         compute_proc.start()
 
-        current_num += chunk_per_core
-        end_num = current_num + chunk_per_core
 
     count = 0
     while True:
 
-        val = com_q.get()
-        #print(val)
+        if count < total_slices:
+            val = result_q.get()
+
         if val != None:
             print("Target number found: ", val)
-            send_msg("Found")
-            send_msg(val)
 
-
-        elif val is None and count < cores:
-            count += 1
-            print(count)
-
-
-        #elif val is None and count > cores:
-        else:
-            print(count, "finished computing chunk")
+            for i in range(cores):
+                pending_q.put(None)
             for p in processes:
                 p.join()
+
+            send_msg("Found")
+            send_msg(val)
+            break
+
+        elif val is None and count < total_slices:
+            count += 1
+
+
+        else:
+            print("finished computing chunk, requesting a new one from server")
 
             send_msg("Not_Found")
             send_msg(cores)
 
             try:
-                len = int(my_soc.recv(4).decode())
-                data = my_soc.recv(len).decode()
+                len_data = int(my_soc.recv(4).decode())
+                data = my_soc.recv(len_data).decode()
             except Exception as e:
                 print(str(e))
                 close_socket()
+
             current_num, chunk = data.split("$")
             current_num = int(current_num)
+            chunk = int(chunk)
 
+            total_slices = cores * 4
+            slice_size = int(int(chunk) / total_slices)
 
-            chunk_per_core = int(int(chunk) / cores)
-            end_num = current_num + chunk_per_core
-
-            processes = []
-            for i in range(0, cores):
-                compute_proc = multiprocessing.Process(target=compute_chunk, args=(current_num, end_num, com_q, target_str))
-                compute_proc.start()
-                processes.append(compute_proc)
-
-                current_num += chunk_per_core
-                end_num = current_num + chunk_per_core
+            for i in range(total_slices):
+                end_num = current_num + slice_size if i < total_slices - 1 else current_num + slice_size + (int(chunk) % total_slices)
+                pending_q.put((current_num, end_num))
+                current_num = end_num
 
             count = 0

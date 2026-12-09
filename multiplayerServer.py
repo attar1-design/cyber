@@ -19,7 +19,7 @@ def send_msg(msg, current_soc):
     :param msg: msg to send
     :return: none
     """
-    msg = str(msg)
+
     msg_len = str(len(str(msg))).zfill(4)
 
     try:
@@ -42,9 +42,10 @@ active_chunks = {}
 target_str = "EC9C0F7EDCC18A98B1F31853B1813301"
 current_num = 1000000000
 uncomputed_chunks = []
+count_chunks = 0
 
-is_found = False
-while not is_found:
+is_finished = False
+while not is_finished:
 
     rlist, wlist,_ = select.select([server_soc]+list(open_clients.keys()),list(open_clients.keys()),[], 0.01)
     for current_socket in rlist:
@@ -56,8 +57,8 @@ while not is_found:
 
         else:
             try:
-                len = int(current_socket.recv(4).decode())
-                data = current_socket.recv(len).decode()
+                len_data = int(current_socket.recv(4).decode())
+                data = current_socket.recv(len_data).decode()
             except Exception as e:
                 print(str(e))
                 data = ""
@@ -66,38 +67,41 @@ while not is_found:
                 close_client(current_socket)
 
 
-            elif data == "found":
+            elif data == "Found":
                 try:
-                    len = int(current_socket.recv(4).decode())
-                    data = current_socket.recv(len).decode()
+                    len_data = int(current_socket.recv(4).decode())
+                    data = current_socket.recv(len_data).decode()
                 except Exception as e:
                     print(str(e))
                     data = ""
 
-                hashed_result = hashlib.sha256(data.encode()).hexdigest().upper()
+                hashed_result = hashlib.md5(str(data).encode()).hexdigest().upper()
 
                 if hashed_result == target_str:
                     print("the number found is: ", data)
-                    is_found = True
+                    is_finished = True
                     break
                 else:
                     uncomputed_chunks.append(active_chunks[current_socket])
                     close_client(current_socket)
 
-            elif data == "Not Found":
-                print(data, "sending new chunk")
+            elif data == "Not_Found":
+                count_chunks += 1
+                print(f"sending new chunk to: {open_clients[current_socket]}, chunk number: {count_chunks}\ncurrent number: {current_num}")
+
                 assigned_num = current_num
                 try:
-                    len = int(current_socket.recv(4).decode())
-                    cores = current_socket.recv(len).decode()
+                    len_data = int(current_socket.recv(4).decode())
+                    cores = current_socket.recv(len_data).decode()
                 except Exception as e:
                     print(str(e))
                     cores = ""
 
                 if uncomputed_chunks:
                     assigned_num, chunk = uncomputed_chunks.pop(0)
+                    count_chunks -= 1
                 else:
-                    chunk = 1000000*int(cores)
+                    chunk = 15000000 * int(cores)
                     current_num += chunk
 
                 active_chunks[current_socket] = (assigned_num, chunk)
@@ -109,8 +113,11 @@ while not is_found:
 
             else:
                 print(data, "cores")
+                print("sending first chunk")
+                count_chunks += 1
 
-                chunk = 1000000 * int(data)
+
+                chunk = 15000000 * int(data)
                 active_chunks[current_socket] = (current_num, chunk)
 
                 if current_socket in wlist:
@@ -120,7 +127,7 @@ while not is_found:
                 current_num += chunk
 
     if current_num > 9999999999:
-
         print("Target not found")
+        is_finished = True
         break
 
